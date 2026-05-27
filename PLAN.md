@@ -241,14 +241,60 @@ class ErrorResponse(BaseModel):
 
 | # | Risk | Probability | Impact | Mitigation |
 |---|---|---|---|---|
-| 1 | Kie.ai VTON endpoint doesn't support `negative_prompt` or `mask` | Medium | High | Code gracefully omits unsupported params on API error and retries without them |
+| 1 | Kie.ai VTON endpoint doesn't support `negative_prompt` or `mask` | Medium | High | Backend implements `try/except` safety net: if API rejects extra params (HTTP 400/422), it automatically strips them and retries with a baseline VTON payload. User session never hard-drops. See Section 8.1 below. |
 | 2 | Kie.ai API downtime or 429 rate limiting during demo | Low–Medium | High | Exponential backoff polling; cache successful results; have pre-generated fallback images |
 | 3 | Body mask heuristic fails on non-standard photos | Medium | Medium | Document input requirements; add pre-upload validation; production would use face detection |
 | 4 | Kie.ai credits exhausted mid-development | Low | High | Monitor dashboard; budget $10–$20 upfront |
-| 5 | Stage 3 outer garment overwrites inner layer completely | Medium | High | Use `negative_prompt`; include center-torso preservation mask if supported; document as experimental |
+| 5 | Stage 3 outer garment overwrites inner layer completely | Medium | High | Uses `negative_prompt` + optional regional mask. If unsupported, backend falls back to baseline VTON. See Section 8.1 below. |
 | 6 | Session state lost on FastAPI restart | Medium | Low | Acceptable for PoC; add recovery endpoint; production would use Redis |
 | 7 | Image uploads too large for base64 encoding | Low | Medium | Normalize to 1024px before encoding; add file size check |
 | 8 | Streamlit UI freezes during long API polling | High | Low | Acceptable for PoC; production would use WebSocket/SSE |
+
+### 8.1 — Fallback Strategy for Stage 3 (Multi-Layer Bleeding)
+
+**Problem**: The Kie.ai VTON endpoint may reject experimental parameters such as `negative_prompt` or `mask`, causing a hard failure during a live client demo.
+
+**Solution — Backend `try/except` Safety Net**:
+
+The FastAPI backend (`main.py`) implements a two-tier execution strategy for `/api/tryon-outer`:
+
+1. **Primary Attempt**: Constructs a VTON payload including:
+   - `human_img` (inner-layer result)
+   - `garment_img` (outer garment)
+   - `category`: `"upper_body"`
+   - `negative_prompt`: `"completely covered torso, inner shirt hidden, undershirt not visible, full coverage jacket, no visible layers"`
+   - *(Optional)* `mask`: center-torso preservation mask if the endpoint supports it
+
+2. **Fallback Attempt** (triggered on `KieApiError` with status code 400 or 422):
+   - Catches the rejection
+   - Logs the failure: `Kie.ai rejected negative_prompt (status 400/422). Retrying without it.`
+   - Automatically strips `negative_prompt` and `mask` from the payload
+   - Retries the VTON call with a **baseline payload** containing only:
+     - `human_img`
+     - `garment_img`
+     - `category`: `"upper_body"`
+   - Continues polling and returns the result normally
+
+3. **User Experience**: The frontend never sees an error. The session proceeds to Stage 3 completion. The only visible difference is that the inner shirt may be less visible than the ideal case, which is documented as an experimental feature limitation.
+
+**Code Pattern**:
+```python
+try:
+    task_id = await call_kie_create(config.KIE_VTON_ENDPOINT, payload_with_negative_prompt)
+except KieApiError as exc:
+    if exc.status_code in (400, 422):
+        # Fallback: retry without experimental params
+        fallback_payload = {
+            "human_img": payload["human_img"],
+            "garment_img": payload["garment_img"],
+            "category": "upper_body",
+        }
+        task_id = await call_kie_create(config.KIE_VTON_ENDPOINT, fallback_payload)
+    else:
+        raise
+```
+
+This pattern ensures **zero session breakage** during a live demo, even if Kie.ai's endpoint contract differs from expectations.
 
 ---
 
@@ -263,6 +309,7 @@ class ErrorResponse(BaseModel):
 | Kie.ai Timeout Handling | Simulate slow network | Backend returns 504 with clear error. Frontend shows error banner. |
 | Stage Gate Enforcement | Try Stage 2 before Stage 1 | Backend returns 422. Frontend disables button. |
 | Session Recovery | Complete Stage 1, refresh page | Stage 1 still marked complete; calibrated image still visible. |
+| Fallback Logic Trigger | Force Kie.ai to reject `negative_prompt` | Backend retries with baseline payload. Session completes successfully. |
 
 ### 9.2 — Demo Day Checklist
 
@@ -277,14 +324,41 @@ class ErrorResponse(BaseModel):
 
 ## 10. Security & Compliance Notes
 
+### 10.1 — API Key Protection (Critical)
+
 | Concern | Mitigation |
 |---|---|
 | API Key Exposure | `KIE_API_KEY` is server-side only. Never exposed in frontend, Git, or logs. Use `.env` + `.gitignore`. |
+| `.env` in Git | **Mandated**: The `.env` file containing the active `KIE_API_KEY` token must be explicitly added to `.gitignore` to guarantee zero exposure in local git trees, accidental public repository commits, or developer environment log outputs. The repo ships with `.env.example` as a template only. |
 | CORS | `*` allowed for local PoC only. Production must restrict to known domains. |
 | File Uploads | Pillow open provides implicit validation. Add explicit MIME check in production. |
 | Data Retention | Kie.ai retains media 14 days. Clear `outputs/` periodically. No PII in session state. |
 | Rate Limiting | Kie.ai: 20 req/10s. Backend respects this. Client-side debouncing on buttons. |
 | Session Isolation | Each `session_id` is a UUID. No cross-session data leakage. |
+
+### 10.2 — Required `.gitignore` Rules
+
+The repository must include a `.gitignore` file with at minimum the following entries:
+
+```gitignore
+# Environment Variables — NEVER commit active API keys
+.env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+
+# Generated outputs (user images)
+outputs/*.png
+outputs/*.jpg
+outputs/*.jpeg
+```
+
+**Enforcement**: CI/CD pipelines should reject any PR containing `.env` files or `__pycache__` directories.
 
 ---
 
