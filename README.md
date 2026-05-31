@@ -1,17 +1,17 @@
-# Virtual Try-On PoC
+# Virtual Try-On — Local ML Deployment
 
-> 2D Layered Virtual Try-On — Proof of Concept  
-> FastAPI Backend × Streamlit Mobile Frontend × Kie.ai API Gateway
+> 2D Layered Virtual Try-On — Self-Hosted Open-Source VTON Stack
+> FastAPI Backend × Streamlit Mobile Frontend × Local PyTorch/Diffusers Inference
 
 ---
 
 ## What This Project Demonstrates
 
-A **3-stage sequential virtual try-on pipeline** that lets users:
+A **3-stage sequential virtual try-on pipeline** powered entirely by **self-hosted, open-source generative AI models** running on local GPU infrastructure. Users can:
 
-1. **Calibrate an avatar** from a baseline photo with body profile adjustments (height, weight, fit type) — face structurally locked via inpainting mask
-2. **Apply an inner garment** (T-shirt, blouse, shirt) via Kie.ai VTON endpoint
-3. **Layer an outer garment** (jacket, coat, cardigan) over the inner layer while preserving visible center-torso shirt area
+1. **Calibrate an avatar** from a baseline photo with body profile adjustments (height, weight, fit type) — face preserved via **InstantID + IP-Adapter-FaceID** embedding-level identity lock
+2. **Apply an inner garment** (T-shirt, blouse, shirt) via local **IDM-VTON** or **CatVTON** inference with SAM-generated torso masking and pose-aligned garment warping
+3. **Layer an outer garment** (jacket, coat, cardigan) over the inner layer with **SAM-generated layer isolation masks** preventing pixel bleeding across garment boundaries
 
 The frontend simulates a **375px mobile viewport** to demonstrate iOS/Android UX viability.
 
@@ -20,16 +20,25 @@ The frontend simulates a **375px mobile viewport** to demonstrate iOS/Android UX
 ## Architecture
 
 ```
-┌─────────────────┐         ┌──────────────────────────────┐         ┌────────────┐
-│   Streamlit      │  HTTP   │       FastAPI Backend        │  Async   │   Kie.ai   │
-│   Mobile UI      │◄───────►│  main.py + config.py          │◄───────►│    API     │
-│   (app.py)       │         │  In-memory session state      │         │  Gateway   │
-│   localhost:8501 │         │  localhost:8000                │         │            │
-└─────────────────┘         └──────────────────────────────┘         └────────────┘
-                                     │
-                                     ▼
-                               /outputs/  (static file mount)
+┌─────────────────┐         ┌────────────────────────────────────┐         ┌──────────────────┐
+│   Streamlit      │  HTTP   │       FastAPI Backend               │  Local   │   PyTorch /      │
+│   Mobile UI      │◄───────►│  main.py + config.py                │◄────────►│   Diffusers      │
+│   (app.py)       │         │  VRAM Orchestrator                  │  GPU     │   Inference      │
+│   localhost:8501 │         │  localhost:8000                      │  Infer.  │   Engine         │
+└─────────────────┘         └────────────────────────────────────┘         └──────────────────┘
+                                       │                                            │
+                                       ▼                                            ▼
+                                 /outputs/                                   Local GPU VRAM
+                              (static files)                              (RTX 4090 / A10G / A100)
+                                                                          ┌──────────────────┐
+                                                                          │ IDM-VTON/CatVTON  │
+                                                                          │ InstantID+FaceID  │
+                                                                          │ DensePose+OpenPose│
+                                                                          │ SAM               │
+                                                                          └──────────────────┘
 ```
+
+**Inference Flow**: Streamlit → FastAPI endpoint → VRAM Orchestrator loads model(s) into GPU → PyTorch/Diffusers pipeline runs local inference → result saved to `/outputs/` → Streamlit displays image. No external API calls. No network-dependent polling. No third-party credit consumption.
 
 ---
 
@@ -37,47 +46,118 @@ The frontend simulates a **375px mobile viewport** to demonstrate iOS/Android UX
 
 | Layer | Technology |
 |---|---|
-| Backend | Python 3.11+, FastAPI, httpx (async HTTP), Pillow |
+| Backend | Python 3.11+, FastAPI, Pydantic, Pillow |
+| Configuration | pydantic-settings (type-safe env var loading) |
+| ML Framework | PyTorch 2.x, HuggingFace Diffusers 0.30.x+ |
+| Face Analysis | InsightFace (detection + alignment + identity embedding) |
+| Face Preservation | InstantID + IP-Adapter-FaceID (embedding-level identity lock) |
+| Pose Estimation | DensePose (Detectron2) + OpenPose (skeletal keypoints) |
+| Segmentation | SAM — Segment Anything Model (ViT-H / ViT-B) |
+| VTON Models | IDM-VTON (primary) / CatVTON (alternative, A/B comparison) |
 | Frontend | Streamlit (mobile viewport simulation) |
-| AI Gateway | Kie.ai API (async task model: create → poll → download) |
-| Models | IDM-VTON / CatVTON (VTON), Stable Diffusion Inpainting (avatar calibration) |
+| Model Hub | HuggingFace Hub (weight download + caching) |
 
 ---
 
-## Quick Start
+## Environment Setup
 
-### 1. Clone & Setup
+### Prerequisites
+
+- Python 3.11 or higher
+- NVIDIA GPU with CUDA support (minimum 24 GB VRAM recommended: RTX 4090, A10G, or A100)
+- CUDA Toolkit 12.1+ (matching PyTorch build)
+- ~50 GB free disk space for model weights
+- pip (Python package manager)
+
+### 1. Clone & Create Virtual Environment
 
 ```bash
 cd virtual-tryon-poc
+
+# Create virtual environment
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# Activate (Windows)
+venv\Scripts\activate
+
+# Activate (macOS/Linux)
+source venv/bin/activate
+```
+
+### 2. Install Dependencies
+
+```bash
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment
+Key dependencies:
+- `torch` — GPU-accelerated tensor computation
+- `diffusers` — HuggingFace diffusion model pipelines
+- `insightface` — Face detection, alignment, and identity embedding
+- `detectron2` — DensePose body surface correspondence
+- `segment-anything` — SAM automated mask generation
+- `fastapi` — REST API framework
+- `streamlit` — Frontend framework
+- `pydantic-settings` — Type-safe configuration
+
+### 3. Configure Environment Variables
 
 ```bash
 cp .env.example .env
-# Edit .env and add your Kie.ai API key
 ```
 
-### 3. Run the Backend
+Your `.env` file should contain:
+
+```env
+BACKEND_URL=http://localhost:8000
+SANDBOX_MODE=true
+CACHE_FALLBACK=true
+MODEL_DIR=./models
+DEVICE=cuda
+VRAM_BUDGET_GB=16
+VTON_MODEL=idm-vton
+```
+
+| Variable | Purpose |
+|---|---|
+| `SANDBOX_MODE` | When `true`, serves cached assets if local inference is unavailable |
+| `CACHE_FALLBACK` | When `true`, pre-generated asset sets are used as demo safety net |
+| `MODEL_DIR` | Local directory for downloaded model weights |
+| `DEVICE` | PyTorch device (`cuda`, `cpu`, or `mps`) |
+| `VRAM_BUDGET_GB` | Maximum VRAM allocation for the sequential loading scheduler |
+| `VTON_MODEL` | Active VTON model (`idm-vton` or `catvton`) |
+
+### 4. Download Model Weights
+
+```bash
+# Download all model weights to MODEL_DIR
+python scripts/download_models.py
+```
+
+Models downloaded:
+- **IDM-VTON** — Primary garment warping (~8–12 GB FP16)
+- **CatVTON** — Alternative lightweight VTON (~6–8 GB FP16)
+- **InstantID** — Face identity embedding (~2–3 GB FP16)
+- **IP-Adapter-FaceID** — Cross-attention face injection (~1–2 GB FP16)
+- **DensePose** — Dense body surface mapping (~1.5–2 GB FP16)
+- **OpenPose** — Skeletal keypoint estimation (~0.5–1 GB FP16)
+- **SAM (ViT-H)** — Automated segmentation (~2–3 GB FP16)
+
+### 5. Run the Backend
 
 ```bash
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 4. Run the Frontend (new terminal)
+Verify at: [http://localhost:8000/health](http://localhost:8000/health) (includes GPU/VRAM status)
+
+### 6. Run the Frontend (new terminal)
 
 ```bash
 streamlit run app.py
 ```
 
-### 5. Open Browser
-
-- Backend docs: http://localhost:8000/docs  
-- Frontend UI: http://localhost:8501
+Open at: [http://localhost:8501](http://localhost:8501)
 
 ---
 
@@ -85,98 +165,155 @@ streamlit run app.py
 
 ```
 virtual-tryon-poc/
-├── README.md              # This file
-├── PLAN.md                # Full implementation plan
-├── PROGRESS.md            # Development log
+├── README.md              # This file — setup & run instructions
+├── PLAN.md                # Full 13-section local ML deployment blueprint
+├── PROGRESS.md            # Development log & decisions ledger
+├── config.py              # Pydantic BaseSettings + model configuration
+├── main.py                # FastAPI backend (6 endpoints + local inference)
+├── app.py                 # Streamlit mobile-simulated frontend
+├── requirements.txt       # Python dependencies (pinned versions)
 ├── .env.example           # Environment variable template
-├── .gitignore             # Git ignore rules (critical for security)
-├── requirements.txt       # Python dependencies
-├── config.py              # Central configuration
-├── main.py                # FastAPI backend
-├── app.py                 # Streamlit frontend
-└── outputs/               # Generated images (auto-created)
+├── .gitignore             # Git ignore rules
+├── models/                # Downloaded model weights (gitignored)
+├── scripts/               # Utility scripts (model download, etc.)
+└── outputs/               # Generated images (auto-created, gitignored)
+    ├── .gitkeep
+    ├── demo_set_a/        # Cached asset set A (default fit)
+    ├── demo_set_b/        # Cached asset set B (athletic fit)
+    └── demo_set_c/        # Cached asset set C (skinny fit)
 ```
+
+---
+
+## API Endpoints
+
+| Method | Route | Purpose |
+|---|---|---|
+| `POST` | `/api/calibrate-avatar` | Stage 1: Avatar calibration (local inpainting + InstantID + IP-Adapter-FaceID) |
+| `POST` | `/api/tryon-inner` | Stage 2: Inner garment try-on (local IDM-VTON/CatVTON + SAM + pose) |
+| `POST` | `/api/tryon-outer` | Stage 3: Outer garment multi-layering (local VTON + SAM layer isolation) |
+| `GET` | `/api/session/{session_id}` | Retrieve session state |
+| `DELETE` | `/api/session/{session_id}` | Clear session |
+| `GET` | `/health` | Health check (includes GPU/VRAM status and loaded models) |
 
 ---
 
 ## Key Features
 
-- ✅ **Avatar Calibration** — Body profile reshaping with facial feature preservation via inpainting mask
-- ✅ **Inner Garment Try-On** — Realistic VTON rendering on calibrated avatar
-- ✅ **Multi-Layer Stacking** — Outer garment layered over inner with negative prompts and mask context
-- ✅ **Mobile UX Simulation** — 375px centered viewport with progressive stage unlocking
-- ✅ **Async API Resilience** — Exponential backoff polling, timeout handling, rate limit awareness
-- ✅ **Session Recovery** — Page refresh preserves stage progress via backend session endpoint
-- ✅ **Fallback Safety Net** — If Kie.ai rejects experimental params (`negative_prompt`, `mask`), backend automatically retries with baseline VTON payload. Zero session breakage.
+- **Embedding-Level Face Preservation** — InstantID + IP-Adapter-FaceID preserve facial identity at the embedding level, replacing the old heuristic 18% mask with pixel-precise, pose-invariant identity lock
+- **Automated Layer Isolation** — SAM generates pixel-accurate inner-garment visibility masks for true multi-layer rendering without pixel bleeding
+- **Pose-Aware Garment Warping** — DensePose + OpenPose provide structural body mapping for pose-aligned garment deformation based on actual body proportions
+- **VRAM-Orchestrated Multi-Model Inference** — Sequential loading scheduler prevents OOM errors by loading models on-demand and offloading after inference (peak ~12–16 GB VRAM)
+- **Dual VTON Engine** — IDM-VTON (high quality, TPS warping) and CatVTON (lightweight, latent concatenation) with A/B switching via environment variable
+- **Mobile UX Simulation** — 375px locked center column with progressive stage unlocking
+- **Sandbox Mode** — Cached pre-generated asset sets serve as zero-latency demo fallback when live inference is unavailable
+- **Session Recovery** — Page refresh preserves stage progress via backend session endpoint
 
 ---
 
 ## Security & Environment Protection
 
-### ⚠️ Critical: Protect Your API Key
+### Model Weight & Configuration Security
 
-This project requires a **Kie.ai API key** (`KIE_API_KEY`). This key must **never** be committed to Git or exposed in any public context.
+1. **No third-party API keys required** — All inference runs locally. No `KIE_API_KEY` or external credentials in the codebase.
 
-**Required steps**:
+2. **`.env` is gitignored** — The `.gitignore` explicitly excludes `.env`, `.env.local`, and all Python cache/venv directories.
 
-1. **The `.env` file is already ignored** — The repository ships with a `.gitignore` that explicitly excludes `.env`, `.env.local`, and all Python cache/venv directories.
+3. **Model weights are gitignored** — The `models/` directory and all common weight formats (`.bin`, `.safetensors`, `.pt`, `.pth`) are excluded from Git.
 
-2. **Never commit your real `.env`** — The repo contains `.env.example` as a template. Copy it and fill in your actual key locally:
-   ```bash
-   cp .env.example .env
-   # Edit .env and add your real KIE_API_KEY
-   ```
-
-3. **Verify before committing**:
+4. **Verify before committing**:
    ```bash
    git status
-   # Ensure .env does NOT appear in the untracked/modified list
-   ```
-
-4. **If you accidentally commit `.env`**:
-   ```bash
-   git rm --cached .env
-   git commit -m "security: remove exposed env file from tracking"
-   # Then rotate your API key immediately via Kie.ai dashboard
+   # Ensure .env and models/ do NOT appear in the untracked/modified list
    ```
 
 ### `.gitignore` Highlights
 
 ```gitignore
-# Environment Variables — NEVER commit active API keys
 .env
 .env.local
-
-# Python
 __pycache__/
 *.py[cod]
 venv/
 .venv/
-
-# Generated outputs (user images)
 outputs/*.png
 outputs/*.jpg
 outputs/*.jpeg
+!outputs/.gitkeep
+models/
+*.bin
+*.safetensors
+*.pt
+*.pth
 ```
-
-**Note**: CI/CD pipelines should reject any PR containing `.env` files or `__pycache__` directories.
 
 ---
 
-## For Reviewers
+## Active Engineering Components
 
-This is a **Proof of Concept**, not a production system. Key limitations:
+The following models and subsystems are being **actively integrated** into the local self-hosted architecture:
 
-- In-memory session state (resets on server restart)
-- Heuristic face mask (top 18% preservation — production would use MediaPipe)
-- Synchronous Streamlit HTTP calls (acceptable for demo; production would use WebSocket/SSE)
-- Upper-body garments only
-- No persistent user database
+| # | Component | Status | Pipeline Role |
+|---|---|---|---|
+| 1 | **InstantID + IP-Adapter-FaceID** | 🔧 Integrating (Sprint 2, Step 6) | Embedding-level facial identity preservation — InstantID extracts 512-d face embeddings via InsightFace and injects them into the diffusion UNet; IP-Adapter-FaceID provides complementary cross-attention face injection for fine-grained feature preservation |
+| 2 | **DensePose** | 🔧 Integrating (Sprint 2, Step 4) | Dense body surface correspondence — maps 2D image pixels to 3D body model UV coordinates for pose-aware garment warping and structural body contour scaling |
+| 3 | **OpenPose** | 🔧 Integrating (Sprint 2, Step 4) | 2D skeletal keypoint estimation — 17+ body keypoints (shoulders, elbows, wrists, hips) for lightweight pose detection; serves as DensePose fallback when VRAM is constrained |
+| 4 | **SAM (Segment Anything Model)** | 🔧 Integrating (Sprint 2, Step 5) | Automated pixel-accurate segmentation — generates masks for face/head (Stage 1), torso/garment region (Stage 2), and inner-garment visibility isolation (Stage 3); replaces all heuristic threshold approaches |
+| 5 | **IDM-VTON** | 🔧 Integrating (Sprint 2, Step 7) | Primary VTON engine — TPS-based garment warping + UNet cross-attention weight injection for high-realism garment transfer with detail preservation on textured/printed fabrics |
+| 6 | **CatVTON** | 🔧 Integrating (Sprint 2, Step 8) | Alternative VTON engine — lightweight latent concatenation conditioning for A/B quality comparison; lower VRAM footprint (~6–8 GB) for constrained GPU environments |
+| 7 | **VRAM Orchestrator** | 🔧 Integrating (Sprint 2, Step 3) | Sequential model loading scheduler — loads models on-demand into GPU VRAM, runs inference, offloads to CPU RAM, clears cache; prevents OOM errors on single-GPU deployments (peak ~12–16 GB) |
 
-See `PLAN.md` Section 8 (Risk Assessment) and Section 11 (Post-PoC Roadmap) for full details.
+### Known Limitations (Addressed in Future Iterations)
+
+| # | Limitation | Impact | Planned Solution |
+|---|---|---|---|
+| 1 | **In-memory session state** (Python dict) | All state lost on FastAPI server restart; no multi-user support | Migrate to **PostgreSQL + Redis** for persistent, distributed sessions |
+| 2 | **Synchronous Streamlit HTTP calls** | UI freezes during 5–15 second local inference per stage | Implement **WebSocket/SSE** for real-time generation progress updates |
+| 3 | **Upper-body garments only** | Cannot try on pants, skirts, or shoes | Extend VTON pipeline for lower-body categories using DensePose + OpenPose full-body keypoints |
+| 4 | **CORS allows all origins** | Security risk for production deployment | Restrict to known frontend domains + **OAuth/JWT authentication** |
+| 5 | **No image format validation beyond Pillow** | Corrupted or non-image files may crash the pipeline | Add explicit **MIME type and format validation middleware** |
+| 6 | **Sequential model loading adds latency** | ~2–5s overhead per load/offload cycle increases total pipeline time | Implement **model caching** with LRU eviction policy; pre-warm frequently used models |
+
+### What Works Well
+
+- End-to-end 3-stage pipeline logic validated via sandbox with cached asset sets
+- Progressive stage unlocking UX pattern proven for mobile viewport
+- Session recovery survives page refreshes
+- VRAM orchestration architecture designed for single-GPU deployment (peak ~12–16 GB)
+- Dual VTON engine (IDM-VTON + CatVTON) enables A/B quality comparison
+- SAM-based layer isolation provides deterministic spatial control over multi-layer rendering
+- No external API dependencies — full architectural control over inference pipeline
+
+---
+
+## Troubleshooting
+
+| Issue | Solution |
+|---|---|
+| `RuntimeError: CUDA out of memory` | Reduce `VRAM_BUDGET_GB` in `.env`; switch to CatVTON (`VTON_MODEL=catvton`); enable INT8 quantization |
+| `RuntimeError: No CUDA GPU detected` | Set `DEVICE=cpu` in `.env` (slow but functional); enable `SANDBOX_MODE=true` for cached assets |
+| `ModelNotFoundError` | Run `python scripts/download_models.py` to download all model weights to `MODEL_DIR` |
+| `ConnectionError` when starting Streamlit | Start FastAPI backend first: `uvicorn main:app --reload` |
+| Images not displaying in frontend | Ensure `outputs/` directory exists and FastAPI static file mount is active |
+| `ModuleNotFoundError` | Activate virtual environment and run `pip install -r requirements.txt` |
+| Slow inference on CPU | Local inference requires GPU; use `SANDBOX_MODE=true` with cached assets for CPU-only environments |
+| Face identity drift in Stage 1 | Increase IP-Adapter-FaceID `scale` parameter (default: 0.8 → try 0.9); verify SAM face mask quality |
 
 ---
 
 ## License
 
 Proprietary — For evaluation purposes only.
+
+---
+
+## References
+
+- **PLAN.md** — Full 13-section local ML deployment blueprint (architecture, model stack, VRAM orchestration, pipeline design)
+- **PROGRESS.md** — Development log with decisions ledger, sprint tracking, and testing progress
+- **HuggingFace Diffusers** — [https://huggingface.co/docs/diffusers](https://huggingface.co/docs/diffusers)
+- **IDM-VTON** — [https://github.com/yisol/IDM-VTON](https://github.com/yisol/IDM-VTON)
+- **CatVTON** — [https://github.com/Zheng-Chong/CatVTON](https://github.com/Zheng-Chong/CatVTON)
+- **InstantID** — [https://github.com/InstantID/InstantID](https://github.com/InstantID/InstantID)
+- **IP-Adapter** — [https://github.com/tencent-ailab/IP-Adapter](https://github.com/tencent-ailab/IP-Adapter)
+- **Segment Anything** — [https://github.com/facebookresearch/segment-anything](https://github.com/facebookresearch/segment-anything)

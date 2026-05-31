@@ -1,87 +1,66 @@
-"""
-Central configuration for the Virtual Try-On PoC.
-All environment-tunable parameters live here for easy maintenance.
-"""
-
-import os
 from pathlib import Path
+from functools import lru_cache
 
-from dotenv import load_dotenv
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Load .env file if present
-load_dotenv()
 
-# ---------------------------------------------------------------------------
-# Kie.ai API Configuration
-# ---------------------------------------------------------------------------
-KIE_API_KEY: str = os.getenv("KIE_API_KEY", "")
-KIE_BASE_URL: str = os.getenv("KIE_BASE_URL", "https://api.kie.ai")
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
-# Configurable endpoint slugs — swap with actual Kie.ai model IDs from dashboard
-KIE_VTON_ENDPOINT: str = os.getenv("KIE_VTON_ENDPOINT", "/v1/tasks/virtual-tryon")
-KIE_INPAINT_ENDPOINT: str = os.getenv("KIE_INPAINT_ENDPOINT", "/v1/tasks/inpainting")
-KIE_TASK_STATUS_URL: str = os.getenv("KIE_TASK_STATUS_URL", "/v1/tasks/{task_id}")
+    KIE_API_KEY: str = ""
+    KIE_BASE_URL: str = "https://api.kie.ai"
+    KIE_VTON_ENDPOINT: str = "/v1/tasks/virtual-tryon"
+    KIE_INPAINT_ENDPOINT: str = "/v1/tasks/inpainting"
+    KIE_TASK_STATUS_URL: str = "/v1/tasks/{task_id}"
 
-# ---------------------------------------------------------------------------
-# Async Polling & Retry Configuration
-# ---------------------------------------------------------------------------
-POLL_INTERVAL: float = 2.0           # seconds between poll attempts
-POLL_MAX_ATTEMPTS: int = 60          # max poll attempts before timeout (~2 min)
-REQUEST_TIMEOUT: float = 30.0       # seconds for single HTTP request
-DOWNLOAD_RETRIES: int = 3            # retries for downloading result images
+    POLL_INTERVAL: float = 2.0
+    POLL_MAX_ATTEMPTS: int = 60
+    REQUEST_TIMEOUT: float = 30.0
+    DOWNLOAD_RETRIES: int = 3
 
-# ---------------------------------------------------------------------------
-# Image Processing
-# ---------------------------------------------------------------------------
-OUTPUT_DIR: str = "outputs"
-MAX_IMAGE_DIMENSION: int = 1024      # max px on longest side before resize
-MAX_UPLOAD_SIZE_MB: int = 10         # max upload size in MB
+    OUTPUT_DIR: str = "outputs"
+    MAX_IMAGE_DIMENSION: int = 1024
+    MAX_UPLOAD_SIZE_MB: int = 10
 
-# Ensure output directory exists
-Path(OUTPUT_DIR).mkdir(parents=True, exist_ok=True)
+    BACKEND_URL: str = "http://localhost:8000"
 
-# ---------------------------------------------------------------------------
-# Backend URL (used by Streamlit to reach FastAPI)
-# ---------------------------------------------------------------------------
-BACKEND_URL: str = os.getenv("BACKEND_URL", "http://localhost:8000")
+    FACE_PRESERVE_RATIO: float = 0.18
 
-# ---------------------------------------------------------------------------
-# Face Preservation Heuristic
-# ---------------------------------------------------------------------------
-FACE_PRESERVE_RATIO: float = 0.18   # top % of image height to preserve (face/head)
+    CALIBRATION_PROMPT_TEMPLATE: str = (
+        "full body portrait of a person with {fit_type} build, {height}cm tall, "
+        "{weight}kg, wearing simple form-fitting clothing, neutral pose, "
+        "white background, photorealistic, studio lighting, high detail"
+    )
+    CALIBRATION_NEGATIVE_PROMPT: str = (
+        "deformed face, distorted facial features, blurry face, extra limbs, "
+        "mutated hands, low quality, cartoon, anime, watermark, text, signature"
+    )
+    OUTER_LAYER_NEGATIVE_PROMPT: str = (
+        "completely covered torso, inner shirt hidden, undershirt not visible, "
+        "full coverage jacket, no visible layers, erased inner garment"
+    )
 
-# ---------------------------------------------------------------------------
-# Calibration Prompts
-# ---------------------------------------------------------------------------
-CALIBRATION_PROMPT_TEMPLATE: str = (
-    "full body portrait of a person with {fit_type} build, {height}cm tall, "
-    "{weight}kg, wearing simple form-fitting clothing, neutral pose, "
-    "white background, photorealistic, studio lighting, high detail"
-)
 
-CALIBRATION_NEGATIVE_PROMPT: str = (
-    "deformed face, distorted facial features, blurry face, extra limbs, "
-    "mutated hands, low quality, cartoon, anime, watermark, text, signature"
-)
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
 
-# ---------------------------------------------------------------------------
-# Outer Layer Negative Prompt (to preserve inner shirt visibility)
-# ---------------------------------------------------------------------------
-OUTER_LAYER_NEGATIVE_PROMPT: str = (
-    "completely covered torso, inner shirt hidden, undershirt not visible, "
-    "full coverage jacket, no visible layers, erased inner garment"
-)
 
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
+config = get_settings()
+
 
 def validate_config() -> None:
-    """Validate that required configuration values are present."""
-    if not KIE_API_KEY:
+    if not config.KIE_API_KEY:
         raise ValueError(
             "KIE_API_KEY environment variable is required. "
             "Please set it in your .env file or export it."
         )
-    if not KIE_BASE_URL:
+    if not config.KIE_BASE_URL:
         raise ValueError("KIE_BASE_URL environment variable is required.")
+
+
+Path(config.OUTPUT_DIR).mkdir(parents=True, exist_ok=True)
