@@ -1,4 +1,40 @@
-# Virtual Try-On — Local ML Deployment
+# My Closet
+
+A personal closet app for your phone or computer. Python (FastAPI + SQLite) with a plain web interface.
+
+- **Closet**: photograph your clothes and the background is removed. Every piece shows whether it is ready, needs a wash, or is in the wash.
+- **Dressing room**: combine pieces on a blank stage or on your own photo. Drag, pinch, save outfits, and get tips on what is missing or not clean.
+- **Inspire**: add a picture (upload, paste, or Pinterest link). Garments are detected and matched by type and colour to what you own.
+- **Laundry**: "Wear today" counts wears, and pieces move to the wash pile at their limit. "Wash all" and "All clean" move a whole pile. Status changes can be undone.
+
+## Run it
+
+```bash
+python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python -m closet.download_models                  # once, about 220 MB
+uvicorn main:app                                  # open http://localhost:8000
+```
+
+No GPU or API key is needed. Without the models the app still runs, with simpler background removal and pieces in inspiration photos marked by hand.
+
+To use it from your phone on the same Wi-Fi, run `uvicorn main:app --host 0.0.0.0` and open `http://<computer-ip>:8000`. **There is no login**: anyone on that network can see your closet, so don't put it on the public internet yet.
+
+Photos and the database stay in `data/`, which git ignores. Tests: `python -m pytest`.
+
+## Limits
+
+- Pieces are laid over your photo in 2D. They are not warped to your body.
+- Matching uses type and colour. It does not compare pattern, cut or fabric.
+- Detection finds tops, bottoms and dresses, and works best with one person in the photo. Mark shoes, bags and accessories by hand.
+
+---
+
+# Earlier experiment: AI try-on
+
+`app.py` (Streamlit) and the `/api/calibrate-avatar` and `/api/tryon-*` routes are the original proof of concept. **They do not produce images yet**: the code calls placeholder Kie.ai addresses, and the local GPU models described below are a plan that has not been written. To open it, run `streamlit run app.py` next to the server.
+
+## Virtual Try-On — Local ML Deployment (plan)
 
 > 2D Layered Virtual Try-On — Self-Hosted Open-Source VTON Stack
 > FastAPI Backend × Streamlit Mobile Frontend × Local PyTorch/Diffusers Inference

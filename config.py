@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     DOWNLOAD_RETRIES: int = 3
 
     OUTPUT_DIR: str = "outputs"
+    DATA_DIR: str = "data"
+    MODEL_DIR: str = "models"
     MAX_IMAGE_DIMENSION: int = 1024
     MAX_UPLOAD_SIZE_MB: int = 10
 

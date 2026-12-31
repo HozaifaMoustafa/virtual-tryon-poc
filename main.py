@@ -25,13 +25,13 @@ from typing import Optional
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, status
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel
 
 import config
+from closet.api import router as closet_router
 from config import Settings
 
 settings: Settings = config.get_settings()
@@ -45,13 +45,9 @@ app = FastAPI(
     version="2.0.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS: the closet app is served from this same origin and Streamlit calls the
+# API server-side, so other websites have no reason to read a personal closet.
+app.include_router(closet_router)
 
 app.mount("/outputs", StaticFiles(directory=settings.OUTPUT_DIR), name="outputs")
 
@@ -552,3 +548,11 @@ async def delete_session(session_id: str):
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "service": "virtual-tryon-poc"}
+
+
+# Last, so it never shadows the API routes above.
+app.mount(
+    "/",
+    StaticFiles(directory=Path(__file__).parent / "closet" / "static", html=True),
+    name="closet",
+)

@@ -145,6 +145,24 @@ Steps 13 and 14 were completed via the **Cached Static Assets** approach. Instea
 
 ---
 
+## 2026-12-31 — Closet App
+
+### Completed
+- [x] `closet/` package: closet, dressing room, inspiration matching, laundry (served by `main.py` at `/`)
+- [x] CPU background removal (silueta) and garment detection (u2net_cloth_seg) through ONNX Runtime
+- [x] Tests in `tests/test_closet.py`
+
+### Decisions Made
+- SQLite and local files instead of in-memory sessions, because a closet has to survive a restart
+- Web interface instead of Streamlit, because the dressing room needs drag and pinch
+- Removed the open CORS rule, because any website could have read the closet through it
+
+### Next Steps
+- [ ] Login, before any public deployment
+- [ ] Realistic try-on (needs a GPU or a paid API)
+
+---
+
 ## Testing Log
 
 | Date | Test | Result | Notes |

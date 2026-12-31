@@ -52,3 +52,7 @@ outputs/*.jpeg
 
 # Streamlit
 .streamlit/
+
+# Personal closet (photos and database) and model weights
+/data
+/models
