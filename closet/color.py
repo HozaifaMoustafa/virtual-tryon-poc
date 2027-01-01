@@ -7,7 +7,7 @@ NAMED = {
     "white": "#f6f6f4", "cream": "#efe6cf", "beige": "#d3bd99", "tan": "#b98d5b",
     "brown": "#6b452c", "burgundy": "#6b1a2c", "red": "#c62828", "coral": "#ef7a63",
     "orange": "#e67a1f", "mustard": "#cf9a22", "yellow": "#f1d23c", "olive": "#6b6b35",
-    "green": "#2f8548", "dark green": "#1f4531", "mint": "#a9dcc3", "teal": "#1f7a80",
+    "green": "#2f8548", "sage": "#8ba88f", "dark brown": "#35231c", "dark green": "#1f4531", "mint": "#a9dcc3", "teal": "#1f7a80",
     "light blue": "#a5c8e4", "blue": "#2d66b8", "denim blue": "#4a6685", "navy": "#1c2745",
     "purple": "#6a3d94", "lilac": "#c3b0de", "pink": "#efb3c6", "hot pink": "#d93680",
 }

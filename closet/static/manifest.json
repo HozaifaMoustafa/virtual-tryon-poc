@@ -1,3 +1,3 @@
 {"name": "My closet", "short_name": "Closet", "start_url": "/", "display": "standalone",
- "background_color": "#e3eaf1", "theme_color": "#e3eaf1",
+ "background_color": "#eceae8", "theme_color": "#eceae8",
  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}

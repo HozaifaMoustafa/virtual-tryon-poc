@@ -145,6 +145,23 @@ Steps 13 and 14 were completed via the **Cached Static Assets** approach. Instea
 
 ---
 
+## 2027-01-01 — Animated Figure and Redesign
+
+### Completed
+- [x] Animated 3D figure wears closet pieces, shaped and textured from their photos (`closet/static/figure.js`, `garment.js`, `tools/build_avatar.py`)
+- [x] Import from a shop's product page (`closet/store.py`), several pictures per piece, back picture, favourites, brand and price
+- [x] Suggested looks from ready pieces, piece type read from the outline, cleaner cut-outs
+- [x] New interface; 17 tests, plus phone and desktop walkthroughs in a browser
+
+### Decisions Made
+- A figure replaces the person's own photo. The server no longer accepts one; colours are matched from a photo inside the browser. A photo saved by the first version stays in `data/media` until deleted by hand.
+- Shop links: https only, public addresses only, checked on every connection and redirect
+
+### Not Tested
+- Live shop and Pinterest pages (only local and simulated ones), real phones, speed on a real graphics chip
+
+---
+
 ## 2026-12-31 — Closet App
 
 ### Completed

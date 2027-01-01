@@ -31,14 +31,18 @@ CREATE TABLE IF NOT EXISTS inspirations (
     pieces TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS profile (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    photo TEXT NOT NULL,
-    aspect REAL NOT NULL,
-    regions TEXT NOT NULL
-);
 """
-JSON_COLUMNS = {"colors", "layout", "pieces", "regions"}
+# Added after the first version. Older closets get these when they're next opened.
+ITEM_COLUMNS = {
+    "favourite": "INTEGER NOT NULL DEFAULT 0",
+    "brand": "TEXT NOT NULL DEFAULT ''",
+    "price": "TEXT NOT NULL DEFAULT ''",
+    "store_url": "TEXT NOT NULL DEFAULT ''",
+    "photos": "TEXT NOT NULL DEFAULT '[]'",  # extra pictures, besides the main one
+    "back_photo": "TEXT",
+    "back": "TEXT",  # cut-out of back_photo
+}
+JSON_COLUMNS = {"colors", "layout", "pieces", "photos"}
 
 
 def data_dir() -> Path:
@@ -51,12 +55,24 @@ def media_path(name: str) -> Path:
     return data_dir() / "media" / name
 
 
+def _upgrade(conn: sqlite3.Connection) -> None:
+    have = {row["name"] for row in conn.execute("PRAGMA table_info(items)")}
+    for name, kind in ITEM_COLUMNS.items():
+        if name not in have:
+            try:
+                conn.execute(f"ALTER TABLE items ADD COLUMN {name} {kind}")
+            except sqlite3.OperationalError as exc:  # another request got there first
+                if "duplicate column" not in str(exc):
+                    raise
+
+
 @contextmanager
 def connect():
     conn = sqlite3.connect(data_dir() / "closet.db")
     conn.row_factory = sqlite3.Row
     try:
         conn.executescript(SCHEMA)
+        _upgrade(conn)
         with conn:
             yield conn
     finally:

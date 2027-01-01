@@ -2,10 +2,12 @@
 
 A personal closet app for your phone or computer. Python (FastAPI + SQLite) with a plain web interface.
 
-- **Closet**: photograph your clothes and the background is removed. Every piece shows whether it is ready, needs a wash, or is in the wash.
-- **Dressing room**: combine pieces on a blank stage or on your own photo. Drag, pinch, save outfits, and get tips on what is missing or not clean.
-- **Inspire**: add a picture (upload, paste, or Pinterest link). Garments are detected and matched by type and colour to what you own.
+- **Closet**: photograph your clothes and the background is removed. Or paste a shop's product link and pick its pictures, with the name, brand and price filled in. Each piece can hold several pictures, including one for the back.
+- **Try on**: an animated 3D figure wears your pieces. Tap one and it turns around in it. Set its shape, build, height, skin, hair or headscarf, make it walk, drag to turn it, and save outfits.
+- **Ideas**: looks put together from pieces that are clean now. Add a picture you like (upload, paste, or Pinterest link) to find your closest pieces by type and colour.
 - **Laundry**: "Wear today" counts wears, and pieces move to the wash pile at their limit. "Wash all" and "All clean" move a whole pile. Status changes can be undone.
+
+Your figure's settings stay in your browser. You can match its skin and hair colour to a photo of yourself, and that photo is never uploaded.
 
 ## Run it
 
@@ -20,13 +22,20 @@ No GPU or API key is needed. Without the models the app still runs, with simpler
 
 To use it from your phone on the same Wi-Fi, run `uvicorn main:app --host 0.0.0.0` and open `http://<computer-ip>:8000`. **There is no login**: anyone on that network can see your closet, so don't put it on the public internet yet.
 
-Photos and the database stay in `data/`, which git ignores. Tests: `python -m pytest`.
+Photos of your clothes and the database stay in `data/`, which git ignores. Tests: `python -m pytest`.
 
 ## Limits
 
-- Pieces are laid over your photo in 2D. They are not warped to your body.
+- The figure is a stylised 3D person, not your photo or exact measurements. Clothes are shaped from each picture's outline, so loose drape, layers and fine detail are approximate, and it is not a guide to size.
+- Front photos of one piece, laid flat or on a hanger with the sleeves visible, give the best result. Without a back picture, the back is filled with plain cloth from the front.
+- Shoes take their colour and height from the photo, not their exact design. Accessories appear beside the figure, not on it.
+- Some shops block apps from reading their pages. Save the picture and upload it instead.
 - Matching uses type and colour. It does not compare pattern, cut or fabric.
 - Detection finds tops, bottoms and dresses, and works best with one person in the photo. Mark shoes, bags and accessories by hand.
+
+## Credits
+
+The figure is built by `tools/build_avatar.py` from [MakeHuman](https://github.com/makehumancommunity/makehuman) base assets (CC0). Three.js (MIT) and the Figtree font (OFL) are bundled in `closet/static/vendor/`, so the page loads nothing from other sites except shop previews while you import.
 
 ---
 
