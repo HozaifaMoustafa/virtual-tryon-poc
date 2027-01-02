@@ -117,14 +117,14 @@ export class Figure {
     this.bone = Object.fromEntries(this.bones.map(b => [b.name, b]));
     this.person = new T.Group(); this.wear_ = new T.Group(); this.root.add(this.person, this.wear_);
     this.timer = new T.Timer(); this.time = 0;
-    new ResizeObserver(() => this.resize()).observe(canvas.parentElement); this.resize();
+    new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
     this.drag();
     r.setAnimationLoop(() => this.frame());
   }
   dispose() { this.renderer.setAnimationLoop(null); this.renderer.dispose(); }
 
   resize() {
-    const { clientWidth: w, clientHeight: h } = this.canvas.parentElement; if (!w || !h) return;
+    const { clientWidth: w, clientHeight: h } = this.canvas; if (!w || !h) return;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.aim();
   }

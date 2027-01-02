@@ -80,8 +80,9 @@ input[type=range] { width: 100%; height: 32px; margin: 0; accent-color: var(--in
 
 /* try on */
 .tryon { display: grid; gap: 14px; }
-.stage { position: relative; height: calc(100svh - 392px - var(--safe-bottom)); min-height: 340px; margin: -20px -16px 0; overflow: hidden; background: radial-gradient(90% 62% at 50% 40%, #f8f7f6, var(--room)); }
+.stage { position: relative; height: calc(100svh - 392px - var(--safe-bottom)); min-height: 340px; margin: calc(-1 * max(20px, var(--safe-top))) -16px 0; overflow: hidden; background: radial-gradient(90% 62% at 50% 40%, #f8f7f6, var(--room)); }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; outline-offset: -4px; }
+.stage { --clear: max(0px, var(--safe-top) - 8px); } .stage canvas { margin-top: var(--clear); height: calc(100% - var(--clear)); } /* keeps the head below the camera */
 .stage .left, .stage .right { position: absolute; top: max(16px, var(--safe-top)); display: grid; gap: 8px; }
 .stage .left { left: 14px; } .stage .right { right: 14px; }
 .on { position: relative; } .on > button:first-child { width: 58px; height: 64px; padding: 6px; border-radius: 16px; background: var(--paper); display: block; }
