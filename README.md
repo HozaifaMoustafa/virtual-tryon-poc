@@ -1,6 +1,6 @@
 # My Closet
 
-A personal closet app for your phone or computer. Python (FastAPI + SQLite) with a plain web interface.
+A personal closet app for Android, iPhone and the web. The phone and web apps run entirely on your device. There is also a Python version (FastAPI + SQLite) you run on your own computer.
 
 - **Closet**: photograph your clothes and the background is removed. Or paste a shop's product link and pick its pictures, with the name, brand and price filled in. Each piece can hold several pictures, including one for the back.
 - **Try on**: an animated 3D figure wears your pieces. Tap one and it turns around in it. Set its shape, build, height, skin, hair or headscarf, make it walk, drag to turn it, and save outfits.
@@ -9,7 +9,33 @@ A personal closet app for your phone or computer. Python (FastAPI + SQLite) with
 
 Your figure's settings stay in your browser. You can match its skin and hair colour to a photo of yourself, and that photo is never uploaded.
 
-## Run it
+## Phone and web apps
+
+They share the screens in `closet/static`, with `closet/static/device` doing the server's work on the device. Clothes, photos and cut-outs are stored there and the app never sends them anywhere. Only links you paste are contacted, for their page and pictures. Nobody else has a copy, so use the backup button (top right of the closet) now and then, and before changing phones or deleting the app.
+
+GitHub builds and tests all three on every push (Actions, "Apps"). Under a run's artifacts:
+
+| File | What to do with it |
+|---|---|
+| `closet-android` | Open `my-closet.apk` on an Android phone and allow the install. |
+| `closet-iphone-unsigned` | Needs signing with an Apple account before an iPhone accepts it: from a Mac with Xcode (`npm run ios`), or through TestFlight with a paid developer account. |
+| `closet-web` | Put the folder on any https site, then choose Install app in the browser. |
+
+Build them yourself (Node 24, plus Android Studio or Xcode):
+
+```bash
+cd mobile
+npm install && npm run models     # models: once, 27 MB
+npm run android                   # or: npm run ios, npm run build:web
+npm test
+```
+
+- **Android updates**: without your own key, each GitHub build is signed differently, so updating means saving a backup, uninstalling, then restoring. To avoid that, add the repository secrets `ANDROID_KEYSTORE` (base64 of a `.jks` file), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`.
+- **Publishing the web app**: set Pages to "GitHub Actions" and the repository variable `PUBLISH_WEB` to `true`. It then goes live from the default branch.
+- **Shop and Pinterest links** work in the phone apps. Browsers block most of them, so in the web app save the picture and add it as a photo.
+- The app's id is `com.hozaifamoustafa.closet`. Change it before the first store release if you want another, because it's fixed afterwards.
+
+## Run the Python version
 
 ```bash
 python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
@@ -31,7 +57,7 @@ Photos of your clothes and the database stay in `data/`, which git ignores. Test
 - Shoes take their colour and height from the photo, not their exact design. Accessories appear beside the figure, not on it.
 - Some shops block apps from reading their pages. Save the picture and upload it instead.
 - Matching uses type and colour. It does not compare pattern, cut or fabric.
-- Detection finds tops, bottoms and dresses, and works best with one person in the photo. Mark shoes, bags and accessories by hand.
+- Detection finds tops, bottoms and dresses, and works best with one person in the photo. Mark bags and accessories by hand, and shoes too in the Python version.
 
 ## Credits
 

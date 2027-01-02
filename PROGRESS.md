@@ -160,6 +160,21 @@ Steps 13 and 14 were completed via the **Cached Static Assets** approach. Instea
 ### Not Tested
 - Live shop and Pinterest pages (only local and simulated ones), real phones, speed on a real graphics chip
 
+## 2027-01-02 — Android, iPhone and Installable Web Apps
+
+### Completed
+- [x] On-device version of the whole closet (`closet/static/device`), behind the same screens; the Python version still works
+- [x] Capacitor projects for Android and iPhone, installable offline web app, builds and device checks on GitHub (`mobile/`, `.github/workflows/apps.yml`)
+- [x] One-file backup and restore
+
+### Decisions Made
+- No server: storage, matching and photo work run on the phone. The 220 MB of models became 27 MB: u2netp for cut-outs, MediaPipe for clothes and joints. Cut-outs were as clean in a side-by-side check, and shoes are now found too
+- Top and bottom are separated where the colour changes around the waist, so a one-colour outfit can be read as a dress. The type can be corrected after adding
+- Android's own cloud backup is off, because photos would leave the phone
+
+### Not Tested
+- Real phones, shop and Pinterest links inside the phone apps, App Store or Play Store review
+
 ---
 
 ## 2026-12-31 — Closet App
