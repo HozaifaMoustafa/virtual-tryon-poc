@@ -1,10 +1,9 @@
 import { DEFAULT_BODY, Figure } from "./figure.js";
+import { api, device, media } from "./server.js"; // the phone and web builds swap this for device/index.js
 
-const API = "/api/closet";
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view"), sheet = $("#sheet"), toastEl = $("#toast");
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const media = name => `${API}/media/${name}`;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const CATS = {
@@ -25,6 +24,7 @@ const ICON = {
   search: svg('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/>'), person: svg('<circle cx="12" cy="8" r="4"/><path d="M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/>'),
   walk: svg('<circle cx="13" cy="4.500" r="1.800"/><path d="M12.500 8.500L11 14l3.500 3 .5 4M11 14l-1.500 4L7 21M12.500 8.500L9 10l-1.500 3M12.500 8.500l2 3 3 1"/>'),
   turn: svg('<path d="M4 12c0-2.200 3.600-4 8-4s8 1.800 8 4-3.600 4-8 4"/><path d="M14.500 13L12 16l3 2.500"/>'),
+  device: svg('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.500h2"/>'),
   near: svg('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4M11 8.500v5M8.500 11h5"/>'),
 };
 
@@ -35,18 +35,6 @@ let worn = []; // ids on the figure. Survives switching tabs.
 let ideas = null, look = null, marking = false, product = null;
 
 // ---------- plumbing ----------
-async function api(path, method = "GET", body) {
-  const opts = { method };
-  if (body instanceof FormData) opts.body = body;
-  else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers = { "Content-Type": "application/json" }; }
-  let res;
-  try { res = await fetch(API + path, opts); }
-  catch { throw new Error("Can't reach the closet server. Check that it's running."); }
-  if (res.status === 204) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That didn't work. Check what you entered and try again.");
-  return data;
-}
 let toastTimer;
 function toast(text, undo) {
   (sheet.open ? sheet : document.body).append(toastEl); // stay above an open sheet
@@ -104,10 +92,10 @@ const cards = () => filtered().map(i => `<article class="card ${i.status === "re
     ${i.status === "ready" ? "" : tag(i.status)}${heart(i)}<button class="round pop" data-act="tryItem" data-id="${i.id}" aria-label="Try on ${esc(i.name)}" title="Try it on">${ICON.tryon}</button></div>
     <strong>${esc(i.name)}</strong><span class="soft">${esc([i.brand, i.price].filter(Boolean).join(", ") || CATS[i.category][1])}</span></article>`).join("") || '<p class="soft">Nothing matches. Try another word or filter.</p>';
 function closetView() {
-  if (!db.items.length) return `<div class="head"><h1>Closet</h1></div><div class="empty"><h2>Add your first pieces</h2><p>Use photos from your phone, one piece in each, or paste the link of something you bought online.</p><button class="btn main" data-act="add">Add pieces</button></div>`;
+  if (!db.items.length) return `<div class="head"><h1>Closet</h1></div><div class="empty"><h2>Add your first pieces</h2><p>Use photos from your phone, one piece in each, or paste the link of something you bought online.</p><button class="btn main" data-act="add">Add pieces</button>${device ? '<button class="btn plain" data-act="device">${device.install() ? "Install or restore a backup" : "Restore a backup"}</button>' : ""}</div>`;
   const ready = db.items.filter(i => i.status === "ready").length, chip = (k, v, text) => `<button class="chip" data-act="filter" data-key="${k}" data-value="${v}" aria-pressed="${ui[k] === v}">${text}</button>`;
-  return `<div class="head"><div><h1>Closet</h1><p class="soft">${ready} of ${plural(db.items.length, "piece")} ready</p></div>
-      <div class="seg"><button data-act="tab" data-tab="clothes" aria-pressed="${ui.tab === "clothes"}">Clothes</button><button data-act="tab" data-tab="outfits" aria-pressed="${ui.tab === "outfits"}">Outfits</button></div></div>
+  return `<div class="head"><div><h1>Closet</h1><p class="soft">${ready} of ${db.items.length} ready</p></div>
+      <div class="seg"><button data-act="tab" data-tab="clothes" aria-pressed="${ui.tab === "clothes"}">Clothes</button><button data-act="tab" data-tab="outfits" aria-pressed="${ui.tab === "outfits"}">Outfits</button></div>${deviceButton()}</div>
     ${ui.tab === "outfits" ? outfitsView() : `<div class="bar"><div class="search">${ICON.search}<input type="search" id="search" placeholder="Search your closet" aria-label="Search your closet" value="${esc(ui.query)}"></div></div>
     <div class="chips">${chip("only", "fav", "Favourites")}${chip("only", "ready", "Ready")}${Object.entries(CATS).filter(([c]) => db.items.some(i => i.category === c)).map(([c, [t]]) => chip("cat", c, t)).join("")}</div><div class="grid" id="cards">${cards()}</div>`}`;
 }
@@ -116,6 +104,15 @@ function outfitsView() {
   if (!db.outfits.length) return `<div class="empty"><h2>No saved outfits yet</h2><p>Dress your figure and save the looks you like.</p><a class="btn main" href="#tryon">Open try on</a></div>`;
   return `<div class="grid">${db.outfits.map(o => { const wait = pieces(o).map(item).filter(i => i && i.status !== "ready"); return `<article class="card"><div class="picwrap"><button style="display:block;width:100%" data-act="openOutfit" data-id="${o.id}" aria-label="Try on ${esc(o.name)}">${flat(pieces(o))}</button></div>
     <strong>${esc(o.name)}</strong><span class="soft">${wait.length ? `Waiting for ${esc(wait.map(i => i.name).join(", "))}` : "Ready to wear"}</span><button class="btn danger" style="padding-left:0" data-act="deleteOutfit" data-id="${o.id}">Delete</button></article>`; }).join("")}</div>`;
+}
+
+// ---------- this device (phone and web apps only) ----------
+const deviceButton = () => device ? `<button class="round" data-act="device" aria-label="Backup and app" title="Backup and app">${ICON.device}</button>` : "";
+function deviceSheet() {
+  const how = device.install();
+  openSheet(`${title("Kept on this device", "The app never sends your clothes, photos or figure anywhere. Nobody else has a copy, so keep a backup.")}
+    ${how ? `<div class="field"><h2>Install the app</h2><p>${how === "button" ? "Opens from your home screen, works offline, and stops the browser clearing your closet." : esc(how)}</p>${how === "button" ? '<button class="btn main" data-act="install">Install app</button>' : ""}</div>` : ""}
+    <div class="field"><h2>Backup</h2><p>One file with every piece, picture, outfit and idea. Use it to move to a new phone.</p><div class="row"><button class="btn ${how ? "" : "main"}" data-act="backup">Save a backup</button><label class="btn">Restore a backup<input class="file" type="file" data-file="restore"></label></div></div>`);
 }
 
 // ---------- adding ----------
@@ -286,7 +283,9 @@ const goto = tab => { if (current() === tab) render(); else location.hash = tab;
 async function changed(items, id) { merge(items); await refreshLook(); render(); if (id) { const at = sheet.scrollTop; itemSheet(id); sheet.scrollTop = at; } }
 
 const ACTS = {
-  add: addSheet, item: d => itemSheet(+d.id), close: () => sheet.close(),
+  add: addSheet, device: deviceSheet, async install() { await device.askInstall(); sheet.close(); },
+  async backup() { toast("Preparing your backup"); if (await device.backup()) toast("Backup ready. Keep the file somewhere safe."); else toastEl.classList.remove("on"); },
+  item: d => itemSheet(+d.id), close: () => sheet.close(),
   tab(d) { ui.tab = d.tab; render(); },
   filter(d) { ui[d.key] = ui[d.key] === d.value ? "" : d.value; render(); },
   async heart(d, el) { const i = item(+d.id); merge([await api(`/items/${i.id}`, "PATCH", { favourite: !i.favourite })]); el.setAttribute("aria-pressed", !i.favourite); if (ui.only === "fav" || sheet.open) render(); },
@@ -332,6 +331,10 @@ document.addEventListener("input", e => {
   clearTimeout(bodyTimer); bodyTimer = setTimeout(() => setBody({ [k]: v }), 120);
 });
 const FILES = {
+  async restore([f]) {
+    if (db.items.length && !confirm("Replace everything in this closet with the backup?")) return;
+    toast("Restoring your closet"); await device.restore(f); worn = []; look = ideas = null; Object.assign(db, await api("")); sheet.close(); render(); toast(`${plural(db.items.length, "piece")} restored`);
+  },
   items: addItems, inspire: f => addLook(f[0]), sample: f => loadSample(f[0]),
   async photos(f, d) { toast("Adding pictures"); const form = new FormData(); f.slice(0, 10).forEach(x => form.append("photo", x)); await changed([await api(`/items/${d.id}/photos`, "POST", form)], +d.id); toast(f.length > 10 ? "Added the first 10 pictures" : `${plural(f.length, "picture")} added`); },
 };
@@ -369,4 +372,5 @@ document.addEventListener("paste", e => {
   if (file) { e.preventDefault(); run(() => addLook(file)); }
 });
 
+device?.start({ back: () => sheet.open ? (sheet.close(), true) : look && current() === "ideas" ? (ACTS.backInspo(), true) : false });
 run(async () => { Object.assign(db, await api("")); render(); });

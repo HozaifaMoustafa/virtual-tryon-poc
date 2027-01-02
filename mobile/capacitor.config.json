@@ -1,0 +1,8 @@
+{
+  "appId": "com.hozaifamoustafa.closet",
+  "appName": "My closet",
+  "webDir": "www",
+  "backgroundColor": "#eceae8",
+  "ios": { "contentInset": "never" },
+  "plugins": { "SystemBars": { "style": "LIGHT" } }
+}
